@@ -1,0 +1,17 @@
+{
+  "auth": {
+    "whitelist_url": "https://raw.githubusercontent.com/Wolkisalt/renderless-auth/main/whitelist.json",
+    "issue_title_prefix": "HWID Registration Request:",
+    "allowed_hwid_format": "^[a-fA-F0-9]{64}$",
+    "max_devices_per_user": 3
+  },
+  "payload": {
+    "url": "https://raw.githubusercontent.com/Wolkisalt/renderless-auth/main/payload/latest.bin",
+    "signature_url": "https://raw.githubusercontent.com/Wolkisalt/renderless-auth/main/payload/latest.sig",
+    "verify_signature": true
+  },
+  "build": {
+    "current_commit": "0000000000000000000000000000000000000000",
+    "update_channel": "stable"
+  }
+}

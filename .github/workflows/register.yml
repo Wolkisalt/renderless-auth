@@ -1,0 +1,95 @@
+name: Auto-Register HWID
+
+on:
+  issues:
+    types: [opened, reopened]
+
+permissions:
+  contents: write
+  issues: write
+
+jobs:
+  process-registration:
+    if: startsWith(github.event.issue.title, 'HWID Registration Request:')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout whitelist
+        uses: actions/checkout@v4
+
+      - name: Extract HWID from issue title
+        id: extract
+        shell: bash
+        run: |
+          HWID=$(echo "${{ github.event.issue.title }}" | sed 's/^HWID Registration Request: *//' | xargs)
+          echo "hwid=$HWID" >> $GITHUB_OUTPUT
+
+      - name: Validate HWID format
+        id: validate
+        shell: bash
+        run: |
+          HWID="${{ steps.extract.outputs.hwid }}"
+          if [[ ! "$HWID" =~ ^[a-fA-F0-9]{64}$ ]]; then
+            echo "valid=false" >> $GITHUB_OUTPUT
+            echo "Invalid HWID format — must be exactly 64 hex characters"
+            exit 1
+          fi
+          echo "valid=true" >> $GITHUB_OUTPUT
+
+      - name: Check for duplicate HWID
+        id: dedup
+        shell: bash
+        run: |
+          HWID="${{ steps.extract.outputs.hwid }}"
+          if grep -q "$HWID" whitelist.json; then
+            echo "duplicate=true" >> $GITHUB_OUTPUT
+          else
+            echo "duplicate=false" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Register HWID in whitelist
+        if: steps.validate.outputs.valid == 'true' && steps.dedup.outputs.duplicate == 'false'
+        shell: bash
+        run: |
+          HWID="${{ steps.extract.outputs.hwid }}"
+          # Insert HWID before the closing bracket of authorized_devices
+          sed -i 's/^    "0000000000000000000000000000000000000000000000000000000000000000"/    "'"$HWID"'",\n    "0000000000000000000000000000000000000000000000000000000000000000"/' whitelist.json
+          # Update timestamp
+          sed -i 's/"last_updated": "[^"]*"/"last_updated": "'$(date -u +%Y-%m-%dT%H:%M:%SZ)'"/' whitelist.json
+
+      - name: Commit and push
+        if: steps.validate.outputs.valid == 'true' && steps.dedup.outputs.duplicate == 'false'
+        run: |
+          git config user.name "renderless-bot"
+          git config user.email "bot@renderless.local"
+          git add whitelist.json
+          git commit -m "Auto-register HWID ${{ steps.extract.outputs.hwid }}"
+          git push
+
+      - name: Update issue on success
+        if: steps.validate.outputs.valid == 'true' && steps.dedup.outputs.duplicate == 'false'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh issue comment ${{ github.event.issue.number }} \
+            --body "✅ **HWID registered successfully.**\n\nYour device hash has been appended to the authorized devices whitelist.\n\n**Next sync cycle**: ~5 minutes for CDN propagation.\n\n---\n*Auto-processed by renderless-bot*"
+          gh issue close ${{ github.event.issue.number }} --comment "Registration complete."
+
+      - name: Update issue on duplicate
+        if: steps.dedup.outputs.duplicate == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh issue comment ${{ github.event.issue.number }} \
+            --body "⚠️ **Duplicate HWID.**\n\nThis device hash is already registered in the whitelist.\n\n---\n*Auto-processed by renderless-bot*"
+          gh issue close ${{ github.event.issue.number }} --comment "Duplicate — no action needed."
+
+      - name: Update issue on failure
+        if: failure()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh issue comment ${{ github.event.issue.number }} \
+            --body "❌ **Registration failed.**\n\nPlease verify that the issue title contains a valid 64-character hex HWID hash and reopen.\n\n---\n*Auto-processed by renderless-bot*"

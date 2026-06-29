@@ -1,0 +1,9 @@
+{
+  "version": 2,
+  "description": "Authorized HWID hashes for Renderless Loader",
+  "last_updated": "2026-06-29T11:00:00Z",
+  "maintainer_public_key": "-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAplaceholder\n-----END PUBLIC KEY-----",
+  "authorized_devices": [
+    "0000000000000000000000000000000000000000000000000000000000000000"
+  ]
+}
